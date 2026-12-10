@@ -236,7 +236,7 @@ function splitSections(raw){
     const kind=Object.hasOwn(sectionNames,name) ? sectionNames[name] : null;
     if(kind==='cover' && current.kind==='cover'){
       if(match[2]) current.lines.push(match[2]);
-    }else if(kind || (/^\s*#\s+\S/.test(line) && !numberedTitle(heading) && !/^op[çc][ãa]o\s+\d/i.test(heading) && !/^(?:semana|per[ií]odo)\b/i.test(heading))){
+    }else if(kind || (current.kind!=='songs' && /^\s*#\s+\S/.test(line) && !numberedTitle(heading) && !/^op[çc][ãa]o\s+\d/i.test(heading) && !/^(?:semana|per[ií]odo)\b/i.test(heading))){
       sections.push(current);
       current={kind,title:kind?title:heading,lines:kind && match[2]?[match[2]]:[]};
     }else{
@@ -470,20 +470,6 @@ function renderIcebreakers(section){
     }
   });
 }
-function cleanYoutubeInput(line){
-  const text=(line||'').trim();
-
-  // Aceita o formato Markdown: [https://...](https://...)
-  const markdown=text.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/i);
-  if(markdown) return markdown[2].trim();
-
-  // Também aceita URL simples, inclusive quando vier acompanhada de pontuação.
-  const raw=text.match(/https?:\/\/[^\s<>]+/i);
-  if(raw) return raw[0].replace(/[.,;]+$/,'');
-
-  return null;
-}
-
 function youtubeTarget(url){
   try{
     const u=new URL(url);
@@ -512,12 +498,35 @@ function openYoutubeLink(url){
 }
 
 function splitSongs(lines){
-  return splitItems(lines,(title,line)=>{
-    const match=numberedTitle(title);
-    if(match) return {title:match[2]};
-    if(/^\s*###\s+\S/.test(line)) return {title};
-    return null;
-  });
+  const songs=[];
+  let current=null;
+  for(const line of lines){
+    const heading=headingText(line).replace(/^[-*+•]\s*/, '');
+    const numbered=numberedTitle(heading);
+    const text=headingText(numbered ? numbered[2] : heading);
+    if(!text) continue;
+
+    const link=text.match(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|https?:\/\/[^\s<>)\]*]+/i);
+    const beforeLink=link ? text.slice(0,link.index).replace(/[\s:–—|(<-]+$/, '') : text;
+    const title=headingText(beforeLink);
+    const isLinkLabel=value=>/^(?:link(?: do youtube)?|youtube|(?:ouvir|assistir)(?: no youtube)?|clique aqui|vídeo)$/i.test(value);
+    const explicitTitle=title && !isLinkLabel(title) ? title : '';
+    const label=link?.[1]?.trim();
+    const linkedTitle=label && !isLinkLabel(label) && !/^https?:\/\//i.test(label) ? label : '';
+
+    if(explicitTitle || (linkedTitle && (!current || current.urls.length || numbered))){
+      current={title:explicitTitle || linkedTitle,urls:[]};
+      songs.push(current);
+    }
+    if(link){
+      if(!current){
+        current={title:'Música '+(songs.length+1),urls:[]};
+        songs.push(current);
+      }
+      current.urls.push((link[2] || link[0]).replace(/[.,;]+$/, ''));
+    }
+  }
+  return songs;
 }
 
 function splitLyrics(lines){
@@ -571,8 +580,7 @@ function renderLouvor(section){
     title.textContent=b.title;
     wrapper.appendChild(title);
 
-    const urls=b.lines.map(cleanYoutubeInput).filter(Boolean);
-    urls.forEach(raw=>{
+    b.urls.forEach(raw=>{
       const href=youtubeTarget(raw);
       const a=document.createElement('a');
       a.className='youtube-player';
