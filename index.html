@@ -118,63 +118,59 @@ textarea{width:100%;flex:1;min-height:90px;padding:14px;border:1px solid #ccc;bo
         <li>Copie o resultado e cole no campo abaixo</li>
       </ol>
     </div>
-    <textarea id="textInput" placeholder="# Roteiro de PGs&#10;&#10;## Semana&#10;00 de mês à 00 de mês&#10;&#10;# 📝 Tema&#10;
-[Título]&#10;&#10;
+    <textarea id="textInput" placeholder="Roteiro de PGs&#10;&#10;Semana&#10;00 de mês à 00 de mês&#10;&#10;📝 Tema&#10;
+[Título]&#10;[Descrição do tema]&#10;&#10;
 
-# 📖 Texto Bíblico&#10;
+📖 Texto Bíblico&#10;
 [Referência + texto por extenso]&#10;&#10;
 
-# ▶️ Introdução&#10;
+▶️ Introdução&#10;
 [Texto]&#10;&#10;
 
-# ❓ Perguntas&#10;
-### 1.[Pergunta]&#10;
+❓ Perguntas&#10;
+1. [Pergunta]&#10;
 Dica: [Dica]&#10;&#10;
   
-### 2.[Pergunta]&#10;
+2. [Pergunta]&#10;
 Dica: [Dica]&#10;&#10;
 
-### 3.[Pergunta]&#10;
+3. [Pergunta]&#10;
 Dica: [Dica]&#10;&#10;
 
-# ❗ Conclusão&#10;
+❗ Conclusão&#10;
 [Texto]&#10;&#10;
 
-# 🥶 Quebra-gelo&#10;&#10;
+🥶 Quebra-gelo&#10;&#10;
 
-## Opção 1&#10;
+Opção 1&#10;
 [título + texto]&#10;&#10;
 
-## Opção 2&#10;
+Opção 2&#10;
 [título + texto]&#10;&#10;
 
-## Opção 3&#10;
+Opção 3&#10;
 [título + texto]&#10;&#10;
 
-# 🎶 Louvor&#10;&#10;
+🎶 Louvor&#10;&#10;
  
-1.[Música]&#10;
+1. [Música]&#10;
 [Link]&#10;&#10;
 
-2.[Música]&#10;
+2. [Música]&#10;
 [Link]&#10;&#10;
 
-3.[Música]&#10;
+3. [Música]&#10;
 [Link]&#10;&#10;
 
-# 🎶 Letras&#10;&#10;
+🎶 Letras&#10;&#10;
 
-## 1.[Música]&#10;
+1. [Música]&#10;
 [Letra]&#10;&#10;
 
---- quebra de página ---&#10;&#10;
-
-## 2.[Música]&#10;
+2. [Música]&#10;
 [Letra]&#10;&#10;
 
---- quebra de página ---&#10;&#10;
-
-## 3.[Música]&#10;
+3. [Música]&#10;
 [Letra]&#10;&#10;
 
 "></textarea>
@@ -196,30 +192,92 @@ function newPage(){
  page.append(bg,content); output.appendChild(page); return content;
 }
 function htmlFor(text){return marked.parse(text||'');}
-function cleanSectionName(s){return s.replace(/:$/,'').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();}
-function splitSections(raw){
- const lines=raw.replace(/\r/g,'').split('\n'); const sections=[]; let current=null;
- for(const line of lines){
-   const m=line.match(/^#\s+(.+?)\s*$/);
-   if(m){ if(current) sections.push(current); current={title:m[1].trim(),lines:[]}; }
-   else if(current) current.lines.push(line);
- }
- if(current) sections.push(current); return sections;
+const sectionNames={
+  'roteiro de pgs':'cover',
+  'roteiro de pequenos grupos':'cover',
+  'roteiro de pequenos grupos ibg':'cover',
+  'tema':'theme',
+  'texto biblico':'bible',
+  'texto base':'bible',
+  'introducao':'intro',
+  'perguntas':'questions',
+  'perguntas para discussao':'questions',
+  'conclusao':'conclusion',
+  'quebra gelo':'icebreakers',
+  'quebra gelos':'icebreakers',
+  'louvor':'songs',
+  'musicas':'songs',
+  'letras':'lyrics',
+  'letras das musicas':'lyrics'
+};
+
+function headingText(line){
+  return line.trim()
+    .replace(/^#{1,6}\s*/, '')
+    .replace(/\s+#+$/, '')
+    .replace(/^(?:\*\*|__)(.+?)(?:\*\*|__)(?=\s*[:–—-]|\s*$)|^(?:\*\*|__)([^\n]+?:)(?:\*\*|__)/, '$1$2')
+    .trim();
 }
+
+function cleanSectionName(text){
+  return text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+
+function splitSections(raw){
+  const sections=[];
+  let current={kind:'cover',title:'Roteiro de PGs',lines:[]};
+  for(const line of raw.split(/\r\n?|\n/)){
+    if(/^\s*(?:-{3,}|_{3,}|\*{3,}|---\s*quebra de p[áa]gina\s*---)\s*$/i.test(line)) continue;
+    const heading=headingText(line);
+    const match=heading.match(/^(.*?)(?:\s*(?::|[–—]|\s-\s)\s*([\s\S]*))?$/);
+    const title=match[1].trim();
+    const name=cleanSectionName(title);
+    const kind=Object.hasOwn(sectionNames,name) ? sectionNames[name] : null;
+    if(kind==='cover' && current.kind==='cover'){
+      if(match[2]) current.lines.push(match[2]);
+    }else if(kind || (/^\s*#\s+\S/.test(line) && !numberedTitle(heading) && !/^op[çc][ãa]o\s+\d/i.test(heading) && !/^(?:semana|per[ií]odo)\b/i.test(heading))){
+      sections.push(current);
+      current={kind,title:kind?title:heading,lines:kind && match[2]?[match[2]]:[]};
+    }else{
+      current.lines.push(line);
+    }
+  }
+  sections.push(current);
+  return sections;
+}
+
+function numberedTitle(text){
+  return text.match(/^(?:pergunta\s+)?(\d+)\s*[.):–—-]\s*(\S.*)$/i);
+}
+
+function splitItems(lines, getTitle){
+  const blocks=[];
+  let current=null;
+  for(const line of lines){
+    const item=getTitle(headingText(line),line);
+    if(item){
+      current={...item,lines:[]};
+      blocks.push(current);
+    }else if(current){
+      current.lines.push(line);
+    }
+  }
+  return blocks;
+}
+
 function splitQuestions(lines){
- const blocks=[]; let current=null;
- for(const line of lines){
-   const m=line.match(/^###\s+(.+?)\s*$/);
-   if(m){ if(current) blocks.push(current); current={title:m[1].trim(),lines:[]}; }
-   else if(current) current.lines.push(line);
- }
- if(current) blocks.push(current);
- return blocks;
+  return splitItems(lines,(title,line)=>{
+    const match=numberedTitle(title);
+    if(match) return {title:match[1]+'. '+match[2]};
+    if(/^\s*###\s+\S/.test(line)) return {title};
+    return null;
+  });
 }
 function tipToHtml(lines){
- let arr=lines.slice(); const idx=arr.findIndex(x=>/^\s*Dica\s*:/i.test(x));
+ let arr=lines.slice(); const idx=arr.findIndex(x=>/^Dica\s*:/i.test(headingText(x)));
  if(idx<0) return {main:arr,tip:null};
- const before=arr.slice(0,idx), first=arr[idx].replace(/^\s*Dica\s*:\s*/i,'').trim();
+ const before=arr.slice(0,idx), first=headingText(arr[idx]).replace(/^\s*Dica\s*:\s*/i,'').trim();
  const after=arr.slice(idx+1); const tip=[first,...after].join('\n').trim();
  return {main:before,tip:tip?`<blockquote class="tip"><p><strong>Dica:</strong> ${escapeHtml(tip)}</p></blockquote>`:null};
 }
@@ -376,19 +434,14 @@ function renderQuestions(section){
 }
 
 function splitIcebreakers(lines){
-  const text=lines.join('\n').replace(/\r/g,'');
-  const blocks=[];
-  const re=/(?:^|\n)##\s+([^\n]+)\s*\n([\s\S]*?)(?=\n##\s+|$)/g;
-  let m;
-  while((m=re.exec(text))){
-    const title=m[1].trim();
-    const body=m[2].trim();
-    if(title || body) blocks.push({title,body});
-  }
-  if(blocks.length) return blocks;
+  const blocks=splitItems(lines,(title,line)=>{
+    if(/^op[çc][ãa]o\s+\d+\b/i.test(title) || /^\s*##\s+\S/.test(line)) return {title};
+    return null;
+  });
+  if(blocks.length) return blocks.map(({title,lines})=>({title,body:lines.join('\n').trim()}));
 
-  // Compatibilidade com o formato antigo: três textos separados por linhas em branco.
-  return text.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean).map((body,i)=>({title:`Opção ${i+1}`,body}));
+  return lines.join('\n').split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean)
+    .map((body,i)=>({title:'Opção '+(i+1),body}));
 }
 
 function renderIcebreakers(section){
@@ -459,40 +512,19 @@ function openYoutubeLink(url){
 }
 
 function splitSongs(lines){
-  const text=lines.join('\n').replace(/\r/g,'');
-  const blocks=[];
-
-  // Formato novo: 1. Nome da música / URL / 2. Nome...
-  const numbered=/(?:^|\n)\s*\d+\.\s+([^\n]+)\s*\n([\s\S]*?)(?=\n\s*\d+\.\s+|$)/g;
-  let m;
-  while((m=numbered.exec(text))){
-    blocks.push({title:m[1].trim(),lines:m[2].split('\n')});
-  }
-  if(blocks.length) return blocks;
-
-  // Compatibilidade com o formato anterior: ### Nome da música.
-  return splitQuestions(lines);
+  return splitItems(lines,(title,line)=>{
+    const match=numberedTitle(title);
+    if(match) return {title:match[2]};
+    if(/^\s*###\s+\S/.test(line)) return {title};
+    return null;
+  });
 }
 
 function splitLyrics(lines){
-  const text=lines.join('\n').replace(/\r/g,'');
-  const blocks=[];
-  const re=/(?:^|\n)\s*##\s*(\d+)\.\s*(.*?)\s*\n([\s\S]*?)(?=\n\s*---\s*quebra\s+de\s+p[áa]gina\s*---\s*\n|\n\s*##\s*\d+\.\s*|$)/gi;
-  let m;
-  while((m=re.exec(text))){
-    const title=m[2].trim();
-    const body=m[3].trim();
-    if(title || body) blocks.push({number:m[1],title,body});
-  }
-  if(blocks.length) return blocks;
-
-  const fallback=/(?:^|\n)\s*(\d+)\.\s*([^\n]+)\n([\s\S]*?)(?=\n\s*\d+\.\s*[^\n]+\n|$)/g;
-  while((m=fallback.exec(text))){
-    const title=m[2].trim();
-    const body=m[3].trim();
-    if(title || body) blocks.push({number:m[1],title,body});
-  }
-  return blocks;
+  return splitItems(lines,title=>{
+    const match=numberedTitle(title);
+    return match ? {number:match[1],title:match[2]} : null;
+  }).map(({number,title,lines})=>({number,title,body:lines.join('\n').trim()}));
 }
 
 function renderLetras(section){
@@ -576,77 +608,79 @@ function renderNormal(section){
 }
 
 function parseWeekInfo(lines){
-  const arr=lines.slice();
-  const idx=arr.findIndex(x=>/^##\s+Semana\s*$/i.test(x.trim()));
-  if(idx<0) return {week:null,remaining:arr};
-  let j=idx+1;
-  while(j<arr.length && !arr[j].trim()) j++;
-  const week=j<arr.length ? arr[j].trim() : '';
-  const remaining=arr.slice(0,idx).concat(arr.slice(j+1));
-  return {week,remaining};
+  const dates=[];
+  const remaining=[];
+  let awaitingValue=false;
+  for(const line of lines){
+    const heading=headingText(line);
+    const match=heading.match(/^(?:semana|per[ií]odo(?: da semana)?)(?:\s*[:–—-]\s*|\s+|$)(.*)$/i);
+    if(match){
+      if(match[1]) dates.push(match[1]);
+      awaitingValue=!match[1];
+    }else if(awaitingValue && heading){
+      dates.push(heading);
+      awaitingValue=false;
+    }else{
+      remaining.push(line);
+    }
+  }
+  return {week:dates,remaining};
 }
 
 function renderHeaderAndTheme(headerSection, themeSection){
-  const current=newPage();
-
+  let current=newPage();
   const header=document.createElement('div');
   header.className='document-header-info';
 
-  const mainTitle=createHeading('h1',headerSection.title.replace(/:$/,'').trim().toLowerCase()==='roteiro de pgs' ? 'Roteiro de PGs' : headerSection.title.replace(/:$/,''));
+  const mainTitle=createHeading('h1','Roteiro de PGs');
   mainTitle.className='document-main-title';
   header.appendChild(mainTitle);
 
-  const info=parseWeekInfo(headerSection.lines);
-  if(info.week){
+  const {week,remaining}=parseWeekInfo(headerSection.lines);
+  if(week.length){
     const weekLabel=createHeading('h2','Semana');
     weekLabel.className='document-week-label';
     header.appendChild(weekLabel);
 
-    const weekValue=document.createElement('p');
-    weekValue.className='document-week-value';
-    weekValue.textContent=info.week;
-    header.appendChild(weekValue);
+    for(const value of week){
+      const weekValue=document.createElement('p');
+      weekValue.className='document-week-value';
+      weekValue.textContent=value;
+      header.appendChild(weekValue);
+    }
   }
 
   current.appendChild(header);
-
+  current=appendHtmlSmart(current,htmlFor(remaining.join('\n')));
   if(themeSection){
-    const themeTitle=createHeading('h1',themeSection.title.replace(/:$/,''));
+    const themeTitle=createHeading('h1',themeSection.title);
     themeTitle.className='document-theme-heading';
     current.appendChild(themeTitle);
-
-    const holder=document.createElement('div');
-    holder.innerHTML=htmlFor(themeSection.lines.join('\n'));
-    while(holder.firstElementChild){
-      const node=holder.firstElementChild;
-      holder.removeChild(node);
-      current.appendChild(node);
+    const firstLine=themeSection.lines.findIndex(line=>line.trim());
+    if(firstLine>=0){
+      current=appendHtmlSmart(current,htmlFor(themeSection.lines[firstLine]));
+      appendHtmlSmart(current,htmlFor(themeSection.lines.slice(firstLine+1).join('\n')));
     }
   }
 }
 
 function updatePreview(raw){
- output.innerHTML=''; if(!raw.trim())return;
- const sections=splitSections(raw);
- if(!sections.length){const c=newPage();c.innerHTML=htmlFor(raw);return;}
+  output.innerHTML='';
+  if(!raw.trim()) return;
 
- // Cabeçalho especial: "Roteiro de Pequenos Grupos IBG" + "Semana" + tema
- const firstName=cleanSectionName(sections[0].title);
- if((firstName==='roteiro de pgs' || firstName==='roteiro de pequenos grupos ibg') && sections.length>1 && cleanSectionName(sections[1].title)==='tema'){
-   renderHeaderAndTheme(sections[0],sections[1]);
-   sections.slice(2).forEach(s=>{
-     const n=cleanSectionName(s.title);
-     if(n==='perguntas')renderQuestions(s);
-     else if(n==='quebra gelo'||n==='quebra gelos')renderIcebreakers(s);
-     else if(n==='louvor'||n==='musicas')renderLouvor(s);
-     else if(n==='letras'||n==='letras das musicas'||n==='letras das músicas')renderLetras(s);
-     else renderNormal(s);
-   });
-   return;
- }
-
- for(const s of sections){const n=cleanSectionName(s.title); if(n==='perguntas')renderQuestions(s); else if(n==='quebra gelo'||n==='quebra gelos')renderIcebreakers(s); else if(n==='louvor'||n==='musicas')renderLouvor(s); else if(n==='letras'||n==='letras das musicas'||n==='letras das músicas')renderLetras(s); else renderNormal(s);}
+  const [cover,...sections]=splitSections(raw);
+  const theme=sections.find(section=>section.kind==='theme');
+  renderHeaderAndTheme(cover,theme);
+  for(const section of sections){
+    if(section===theme) continue;
+    if(section.kind==='questions') renderQuestions(section);
+    else if(section.kind==='icebreakers') renderIcebreakers(section);
+    else if(section.kind==='songs') renderLouvor(section);
+    else if(section.kind==='lyrics') renderLetras(section);
+    else renderNormal(section);
+  }
 }
+
 function fitPreviewPages(){
   const isMobile = window.matchMedia('(max-width: 900px)').matches;
   const panel = document.querySelector('.preview-panel');
